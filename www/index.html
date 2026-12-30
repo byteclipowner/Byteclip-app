@@ -12,6 +12,7 @@
     label { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 1px; display: block; margin-bottom: 8px; }
     input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #333; background: #222; color: #fff; font-size: 15px; box-sizing: border-box; margin-bottom: 10px; }
     button { width: 100%; padding: 13px; border-radius: 10px; border: none; background: #1DB954; color: #000; font-weight: 700; font-size: 15px; cursor: pointer; }
+    button:active { transform: scale(0.98); }
     .btn-connect { background: #3b82f6; color: #fff; margin-bottom: 14px; }
     .btn-white { background: #fff; color: #000; }
     .modes { display: flex; gap: 8px; }
@@ -101,15 +102,20 @@
 
     async function sendCmd(cmd) {
       if (!connectedDeviceId) return;
-      const ble = Capacitor.Plugins.BluetoothLe;
-      const bytes = Array.from(new TextEncoder().encode(cmd));
-      const dataView = new DataView(new Uint8Array(bytes).buffer);
-      await ble.write({
-        deviceId: connectedDeviceId,
-        service: SERVICE_UUID,
-        characteristic: CHAR_UUID,
-        value: dataView
-      });
+      try {
+        const ble = Capacitor.Plugins.BluetoothLe;
+        const hex = Array.from(new TextEncoder().encode(cmd))
+          .map(b => b.toString(16).padStart(2, "0"))
+          .join("");
+        await ble.write({
+          deviceId: connectedDeviceId,
+          service: SERVICE_UUID,
+          characteristic: CHAR_UUID,
+          value: hex
+        });
+      } catch (err) {
+        document.getElementById("status").innerText = "Send Error: " + (err.message || JSON.stringify(err));
+      }
     }
 
     function sendMood() {
