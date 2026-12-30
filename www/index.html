@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BYteclip</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; background: #0d0d0d; color: #fff; padding: 20px; max-width: 420px; margin: auto; }
+    h2 { text-align: center; letter-spacing: 1.5px; margin-bottom: 6px; }
+    #status { text-align: center; font-size: 13px; color: #888; margin-bottom: 18px; }
+    .card { background: #181818; padding: 16px; border-radius: 16px; margin-bottom: 14px; border: 1px solid #262626; }
+    label { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 1px; display: block; margin-bottom: 8px; }
+    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #333; background: #222; color: #fff; font-size: 15px; box-sizing: border-box; margin-bottom: 10px; }
+    button { width: 100%; padding: 13px; border-radius: 10px; border: none; background: #1DB954; color: #000; font-weight: 700; font-size: 15px; cursor: pointer; }
+    .btn-connect { background: #3b82f6; color: #fff; margin-bottom: 14px; }
+    .btn-white { background: #fff; color: #000; }
+    .modes { display: flex; gap: 8px; }
+    .modes button { flex: 1; background: #262626; color: #fff; font-size: 13px; padding: 11px 4px; }
+    #nowPlayingBox { font-size: 14px; color: #1DB954; margin-top: 10px; text-align: center; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h2>BYteclip</h2>
+  <div id="status">Not Connected</div>
+  <button class="btn-connect" onclick="connectClip()">1. Pair BYteclip (Background BLE)</button>
+
+  <div class="card">
+    <label>Live Spotify Auto-Sync</label>
+    <button id="spotifyLoginBtn" onclick="loginSpotify()">2. Connect Spotify Account</button>
+    <div id="nowPlayingBox">Not synced yet</div>
+  </div>
+
+  <div class="card">
+    <label>Quick Screen Switch</label>
+    <div class="modes">
+      <button onclick="sendCmd('MODE:0')">Spotify</button>
+      <button onclick="sendCmd('MODE:1')">Mood</button>
+      <button onclick="sendCmd('MODE:2')">Badge</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Set Mood</label>
+    <input id="moodInput" placeholder="e.g. DO NOT PERCEIVE ME" maxlength="20">
+    <button class="btn-white" onclick="sendMood()">Update Mood</button>
+  </div>
+
+  <div class="card">
+    <label>Status Pin / Badge</label>
+    <input id="badgeInput" placeholder="e.g. SOCIAL BATTERY 20%" maxlength="20">
+    <button class="btn-white" onclick="sendBadge()">Show Badge</button>
+  </div>
+
+  <script>
+    const SPOTIFY_CLIENT_ID = "dd6b0963ea034363ab030ffcde8115c9";
+    const REDIRECT_URI = "com.byteclip.app://callback";
+
+    const AUTH_URL = "https://" + "accounts." + "spotify.com" + "/authorize";
+    const TOKEN_URL = "https://" + "accounts." + "spotify.com" + "/api/token";
+    const API_URL = "https://" + "api." + "spotify.com" + "/v1/me/player/currently-playing";
+
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let connectedDeviceId = null;
+    let lastSentTrack = "";
+    let syncInterval = null;
+
+    async function connectClip() {
+      try {
+        const ble = Capacitor.Plugins.BluetoothLe;
+        document.getElementById("status").innerText = "Initializing Bluetooth...";
+        await ble.initialize();
+
+        const device = await ble.requestDevice({
+          name: "BYteclip",
+          optionalServices: [SERVICE_UUID]
+        });
+
+        await ble.connect({ deviceId: device.deviceId }, () => {
+          document.getElementById("status").innerText = "Disconnected — Tap Pair Again";
+          document.getElementById("status").style.color = "#ef4444";
+        });
+
+        connectedDeviceId = device.deviceId;
+        document.getElementById("status").innerText = "Connected (Background Active)";
+        document.getElementById("status").style.color = "#1DB954";
+        lastSentTrack = "";
+      } catch (err) {
+        document.getElementById("status").innerText = "BLE Error: " + (err.message || err);
+      }
+    }
+
+    async function sendCmd(cmd) {
+      if (!connectedDeviceId) return;
+      const ble = Capacitor.Plugins.BluetoothLe;
+      const bytes = Array.from(new TextEncoder().encode(cmd));
+      const dataView = new DataView(new Uint8Array(bytes).buffer);
+      await ble.write({
+        deviceId: connectedDeviceId,
+        service: SERVICE_UUID,
+        characteristic: CHAR_UUID,
+        value: dataView
+      });
+    }
+
+    function sendMood() {
+      const val = document.getElementById("moodInput").value.trim();
+      if (!connectedDeviceId) return alert("Pair BYteclip first!");
+      if (val) sendCmd("MOOD:" + val);
+    }
+
+    function sendBadge() {
+      const val = document.getElementById("badgeInput").value.trim();
+      if (!connectedDeviceId) return alert("Pair BYteclip first!");
+      if (val) sendCmd("BADGE:" + val);
+    }
+
+    function generateRandomString(len) {
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      const values = crypto.getRandomValues(new Uint8Array(len));
+      return values.reduce((acc, x) => acc + chars[x % chars.length], "");
+    }
+
+    async function sha256(plain) {
+      return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(plain));
+    }
+
+    function base64encode(input) {
+      return btoa(String.fromCharCode(...new Uint8Array(input)))
+        .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    }
+
+    async function loginSpotify() {
+      const verifier = generateRandomString(64);
+      localStorage.setItem("code_verifier", verifier);
+      const challenge = base64encode(await sha256(verifier));
+
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: SPOTIFY_CLIENT_ID,
+        scope: "user-read-currently-playing user-read-playback-state",
+        code_challenge_method: "S256",
+        code_challenge: challenge,
+        redirect_uri: REDIRECT_URI
+      });
+      window.location.href = AUTH_URL + "?" + params.toString();
+    }
+
+    async function exchangeCodeForToken(url) {
+      const query = url.split("?")[1];
+      if (!query) return;
+      const code = new URLSearchParams(query).get("code");
+      if (!code) return;
+
+      const verifier = localStorage.getItem("code_verifier");
+      const res = await fetch(TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: SPOTIFY_CLIENT_ID,
+          grant_type: "authorization_code",
+          code: code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: verifier
+        })
+      });
+
+      const data = await res.json();
+      if (data.access_token) {
+        localStorage.setItem("sp_token", data.access_token);
+        startSpotifySync();
+      }
+    }
+
+    async function fetchCurrentlyPlaying() {
+      const token = localStorage.getItem("sp_token");
+      if (!token) return;
+
+      try {
+        const res = await fetch(API_URL, {
+          headers: { Authorization: "Bearer " + token }
+        });
+
+        if (res.status === 401) {
+          document.getElementById("nowPlayingBox").innerText = "Session expired — tap Connect Spotify";
+          clearInterval(syncInterval);
+          return;
+        }
+        if (res.status === 204) {
+          document.getElementById("nowPlayingBox").innerText = "Spotify paused";
+          return;
+        }
+
+        const data = await res.json();
+        if (data && data.item) {
+          const song = data.item.name.substring(0, 30);
+          const artist = data.item.artists[0].name.substring(0, 20);
+          const trackKey = song + "|" + artist;
+
+          document.getElementById("nowPlayingBox").innerText = "Playing: " + song + " - " + artist;
+
+          if (connectedDeviceId && trackKey !== lastSentTrack) {
+            lastSentTrack = trackKey;
+            await sendCmd("SPOTIFY:" + trackKey);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function startSpotifySync() {
+      document.getElementById("spotifyLoginBtn").innerText = "Spotify Connected (Auto-Syncing)";
+      document.getElementById("spotifyLoginBtn").style.background = "#262626";
+      document.getElementById("spotifyLoginBtn").style.color = "#1DB954";
+      fetchCurrentlyPlaying();
+      if (syncInterval) clearInterval(syncInterval);
+      syncInterval = setInterval(fetchCurrentlyPlaying, 3500);
+    }
+
+    if (window.Capacitor && Capacitor.Plugins.App) {
+      Capacitor.Plugins.App.addListener("appUrlOpen", (event) => {
+        if (event.url.startsWith(REDIRECT_URI)) {
+          exchangeCodeForToken(event.url);
+        }
+      });
+    }
+
+    window.onload = () => {
+      if (localStorage.getItem("sp_token")) startSpotifySync();
+    };
+  </script>
+</body>
+</html>
