@@ -108,13 +108,15 @@
       }
       try {
         const ble = Capacitor.Plugins.BluetoothLe;
-        const byteString = Array.from(new TextEncoder().encode(cmd)).join(",");
+        const hexWithSpaces = Array.from(new TextEncoder().encode(cmd))
+          .map(b => b.toString(16).padStart(2, "0"))
+          .join(" ");
         statusEl.innerText = "Sending: " + cmd;
         await ble.write({
           deviceId: connectedDeviceId,
           service: SERVICE_UUID,
           characteristic: CHAR_UUID,
-          value: byteString
+          value: hexWithSpaces
         });
         statusEl.innerText = "Delivered: " + cmd;
         statusEl.style.color = "#1DB954";
