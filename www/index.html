@@ -53,7 +53,7 @@
 
   <script>
     const SPOTIFY_CLIENT_ID = "dd6b0963ea034363ab030ffcde8115c9";
-    const REDIRECT_URI = "com.byteclip.app://callback";
+    const REDIRECT_URI = "https://" + "byteclip." + "dropsnet.com";
 
     const AUTH_URL = "https://" + "accounts." + "spotify.com" + "/authorize";
     const TOKEN_URL = "https://" + "accounts." + "spotify.com" + "/api/token";
@@ -67,27 +67,35 @@
     let syncInterval = null;
 
     async function connectClip() {
+      const statusEl = document.getElementById("status");
       try {
+        if (!window.Capacitor || !Capacitor.Plugins.BluetoothLe) {
+          return alert("Bluetooth plugin not loaded!");
+        }
         const ble = Capacitor.Plugins.BluetoothLe;
-        document.getElementById("status").innerText = "Initializing Bluetooth...";
-        await ble.initialize();
+        statusEl.innerText = "Requesting Bluetooth permission...";
 
+        await ble.initialize({ androidNeverForLocation: true });
+
+        statusEl.innerText = "Scanning for BYteclip...";
         const device = await ble.requestDevice({
-          name: "BYteclip",
-          optionalServices: [SERVICE_UUID]
+          services: [SERVICE_UUID]
         });
 
+        statusEl.innerText = "Connecting to " + (device.name || "BYteclip") + "...";
         await ble.connect({ deviceId: device.deviceId }, () => {
-          document.getElementById("status").innerText = "Disconnected — Tap Pair Again";
-          document.getElementById("status").style.color = "#ef4444";
+          connectedDeviceId = null;
+          statusEl.innerText = "Disconnected — Tap Pair Again";
+          statusEl.style.color = "#ef4444";
         });
 
         connectedDeviceId = device.deviceId;
-        document.getElementById("status").innerText = "Connected (Background Active)";
-        document.getElementById("status").style.color = "#1DB954";
+        statusEl.innerText = "Connected (Background Active)";
+        statusEl.style.color = "#1DB954";
         lastSentTrack = "";
       } catch (err) {
-        document.getElementById("status").innerText = "BLE Error: " + (err.message || err);
+        statusEl.innerText = "BLE Error: " + (err.message || JSON.stringify(err));
+        statusEl.style.color = "#ef4444";
       }
     }
 
@@ -144,7 +152,7 @@
         code_challenge: challenge,
         redirect_uri: REDIRECT_URI
       });
-      window.location.href = AUTH_URL + "?" + params.toString();
+      window.open(AUTH_URL + "?" + params.toString(), "_system");
     }
 
     async function exchangeCodeForToken(url) {
@@ -170,6 +178,8 @@
       if (data.access_token) {
         localStorage.setItem("sp_token", data.access_token);
         startSpotifySync();
+      } else {
+        document.getElementById("nowPlayingBox").innerText = "Token error: " + JSON.stringify(data);
       }
     }
 
@@ -219,7 +229,7 @@
 
     if (window.Capacitor && Capacitor.Plugins.App) {
       Capacitor.Plugins.App.addListener("appUrlOpen", (event) => {
-        if (event.url.startsWith(REDIRECT_URI)) {
+        if (event.url.includes("code=")) {
           exchangeCodeForToken(event.url);
         }
       });
