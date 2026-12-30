@@ -101,20 +101,28 @@
     }
 
     async function sendCmd(cmd) {
-      if (!connectedDeviceId) return;
+      const statusEl = document.getElementById("status");
+      if (!connectedDeviceId) {
+        statusEl.innerText = "Not connected!";
+        return;
+      }
       try {
         const ble = Capacitor.Plugins.BluetoothLe;
         const hex = Array.from(new TextEncoder().encode(cmd))
           .map(b => b.toString(16).padStart(2, "0"))
           .join("");
-        await ble.writeWithoutResponse({
+        statusEl.innerText = "Sending: " + cmd;
+        await ble.write({
           deviceId: connectedDeviceId,
           service: SERVICE_UUID,
           characteristic: CHAR_UUID,
           value: hex
         });
+        statusEl.innerText = "Delivered: " + cmd;
+        statusEl.style.color = "#1DB954";
       } catch (err) {
-        document.getElementById("status").innerText = "Send Error: " + (err.message || JSON.stringify(err));
+        statusEl.innerText = "Write Error: " + (err.message || JSON.stringify(err));
+        statusEl.style.color = "#ef4444";
       }
     }
 
