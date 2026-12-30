@@ -20,28 +20,13 @@ jobs:
       - name: Build Capacitor Android Project
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/bluetooth-le @capawesome/capacitor-android-foreground-service
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/bluetooth-le @capawesome/capacitor-android-foreground-service
           npx cap init BYteclip com.byteclip.app --web-dir=www
           npx cap add android
           npx cap sync
 
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          perms = """<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-          <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />"""
-          intent = """<intent-filter>
-              <action android:name="android.intent.action.VIEW" />
-              <category android:name="android.intent.category.DEFAULT" />
-              <category android:name="android.intent.category.BROWSABLE" />
-              <data android:scheme="com.byteclip.app" android:host="callback" />
-          </intent-filter>"""
-          s = s.replace("<application", perms + "\n<application", 1)
-          s = s.replace("</activity>", intent + "\n</activity>", 1)
-          open(p, "w").write(s)
-          '
+          sed -i 's|<application|<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\n<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />\n<application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|</activity>|<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.byteclip.app" android:host="callback" /></intent-filter>\n</activity>|' android/app/src/main/AndroidManifest.xml
 
           cd android && chmod +x gradlew && ./gradlew assembleDebug
 
