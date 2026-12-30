@@ -20,12 +20,45 @@ jobs:
       - name: Build Capacitor Android Project
         run: |
           npm init -y
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor-community/bluetooth-le @capawesome-team/capacitor-android-foreground-service
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor-community/bluetooth-le
           echo '{"appId":"com.byteclip.app","appName":"BYteclip","webDir":"www"}' > capacitor.config.json
           npx cap add android
           npx cap sync
 
-          sed -i 's|<application|<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\n<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />\n<application|' android/app/src/main/AndroidManifest.xml
+          # Create native Android Background Service so Bluetooth stays alive when locked
+          cat << 'EOF' > android/app/src/main/java/com/byteclip/app/ClipService.java
+          package com.byteclip.app;
+          import android.app.*;
+          import android.content.Intent;
+          import android.os.*;
+
+          public class ClipService extends Service {
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  String cid = "byteclip_bg";
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel ch = new NotificationChannel(cid, "BYteclip Background", NotificationManager.IMPORTANCE_LOW);
+                      getSystemService(NotificationManager.class).createNotificationChannel(ch);
+                  }
+                  Notification notif = new Notification.Builder(this, cid)
+                      .setContentTitle("BYteclip Active")
+                      .setContentText("Syncing live Spotify & status to your hairclip")
+                      .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                      .build();
+                  startForeground(101, notif);
+                  return START_STICKY;
+              }
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+          }
+          EOF
+
+          # Auto-start ClipService when MainActivity launches
+          sed -i 's|super.onCreate(savedInstanceState);|super.onCreate(savedInstanceState);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) { startForegroundService(new android.content.Intent(this, ClipService.class)); } else { startService(new android.content.Intent(this, ClipService.class)); }|' android/app/src/main/java/com/byteclip/app/MainActivity.java
+
+          # Register Permissions, Service & Spotify Deep-Link in AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\n<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n<application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|</application>|<service android:name=".ClipService" android:foregroundServiceType="connectedDevice" android:exported="false" />\n</application>|' android/app/src/main/AndroidManifest.xml
           sed -i 's|</activity>|<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.byteclip.app" android:host="callback" /></intent-filter>\n</activity>|' android/app/src/main/AndroidManifest.xml
 
           cd android && chmod +x gradlew && ./gradlew assembleDebug
