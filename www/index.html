@@ -107,7 +107,7 @@
         const hex = Array.from(new TextEncoder().encode(cmd))
           .map(b => b.toString(16).padStart(2, "0"))
           .join("");
-        await ble.write({
+        await ble.writeWithoutResponse({
           deviceId: connectedDeviceId,
           service: SERVICE_UUID,
           characteristic: CHAR_UUID,
