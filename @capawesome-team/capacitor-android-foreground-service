@@ -11,17 +11,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Build Capacitor Android Project
         run: |
           npm init -y
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/bluetooth-le @capawesome/capacitor-android-foreground-service
-          npx cap init BYteclip com.byteclip.app --web-dir=www
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor-community/bluetooth-le @capawesome-team/capacitor-android-foreground-service
+          echo '{"appId":"com.byteclip.app","appName":"BYteclip","webDir":"www"}' > capacitor.config.json
           npx cap add android
           npx cap sync
 
